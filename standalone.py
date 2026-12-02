@@ -32,6 +32,19 @@ def native(doc,body,run=None):
         raise Reject(code,501 if code=='unsupported' else 400)
     return json.loads(result.stdout)
 
+GEAR_MULT_MAX=20
+SETTINGS_DEFAULTS={'gearMult':1}
+
+def gear_mult(value):
+    """Gear drop multiplier: 1 to GEAR_MULT_MAX in steps of 0.5."""
+    if type(value) not in (int,float) or not math.isfinite(value) or not 1<=value<=GEAR_MULT_MAX or value*2!=int(value*2):raise Reject('bad')
+    return int(value) if value==int(value) else value
+
+def account_settings(con,aid):
+    row=con.execute("SELECT value FROM localro.services WHERE account=%s AND key='settings'",(aid,)).fetchone()
+    stored=row['value'] if row and isinstance(row['value'],dict) else {}
+    return {k:stored.get(k,v) for k,v in SETTINGS_DEFAULTS.items()}
+
 def connect(): return psycopg.connect(DSN,row_factory=dict_row)
 def password_hash(password,salt=None):
     salt=salt or secrets.token_hex(16)
@@ -192,17 +205,29 @@ def dispatch(method,action,b,token):
                 con.execute('INSERT INTO localro.names VALUES(%s,%s,%s)',(name.casefold(),aid,cid))
             except psycopg.errors.UniqueViolation:raise Reject('nameTaken',409)
             return {'ok':True}
+        if action=='settings':
+            settings=account_settings(con,aid)
+            if method=='GET':return settings
+            if method!='POST' or set(b)-set(SETTINGS_DEFAULTS):raise Reject('bad')
+            if 'gearMult' in b:settings['gearMult']=gear_mult(b['gearMult'])
+            con.execute('INSERT INTO localro.services VALUES(%s,%s,%s) ON CONFLICT(account,key) DO UPDATE SET value=EXCLUDED.value',(aid,'settings',Jsonb(settings)))
+            return settings
         if action=='run':
+            # The gear multiplier is server-owned: a client-sent value is ignored and the
+            # account setting is pinned to the run, so changing it mid-run cannot move the cap.
+            b={k:v for k,v in b.items() if k!='gm'}
             stage=b.get('stage');cid=b.get('char');key=b.get('key') or secrets.token_hex(10)
             chars=json.loads(a['doc'].get('characters.v1','[]'))
             if not isinstance(stage,str) or not any(c['id']==cid for c in chars):raise Reject('bad')
             old=con.execute('SELECT * FROM localro.runs WHERE account=%s AND key=%s',(aid,key)).fetchone()
             if old:
-                if old['stage']!=stage or old['character_id']!=cid or old['request']!=b:raise Reject('intent',409)
-                return {'run':old['id'],'cap':run_cap(stage,b)}
+                if old['stage']!=stage or old['character_id']!=cid or {k:v for k,v in old['request'].items() if k!='gm'}!=b:raise Reject('intent',409)
+                return {'run':old['id'],'cap':run_cap(stage,old['request']),'gm':old['request'].get('gm',1)}
+            request=b|{'gm':account_settings(con,aid)['gearMult']}
+            cap=run_cap(stage,request)
             rid=secrets.token_urlsafe(24)
-            con.execute('INSERT INTO localro.runs(id,account,key,character_id,stage,request) VALUES(%s,%s,%s,%s,%s,%s)',(rid,aid,key,cid,stage,Jsonb(b)))
-            return {'run':rid,'inc':0,'cap':run_cap(stage,b)}
+            con.execute('INSERT INTO localro.runs(id,account,key,character_id,stage,request) VALUES(%s,%s,%s,%s,%s,%s)',(rid,aid,key,cid,stage,Jsonb(request)))
+            return {'run':rid,'inc':0,'cap':cap,'gm':request['gm']}
         if action=='rare':return {'rare':False}
         if action=='op':
             op=b.get('op')
@@ -284,7 +309,9 @@ def run_cap(stage,request):
     definition=RULES['stages'][stage]
     mult=request.get('mult',1)
     if type(mult) not in (int,float) or not math.isfinite(mult) or not 1<=mult<=20:raise Reject('bad')
-    return {'mob':max(4,math.ceil(4*mult)),'card':4,'boss':{RULES['monsters'][b['id']].get('group',b['id']):max(1,RULES['monsters'][b['id']].get('lootRolls',1)) for b in definition.get('bosses',[])}}
+    gm=gear_mult(request.get('gm',1))
+    # The loot op accepts at most 100 pieces per monster, so the scaled cap stops there.
+    return {'mob':min(100,max(4,math.ceil(4*mult*gm))),'card':4,'boss':{RULES['monsters'][b['id']].get('group',b['id']):max(1,RULES['monsters'][b['id']].get('lootRolls',1)) for b in definition.get('bosses',[])}}
 
 def validate_run(run,body):
     stage=RULES['stages'].get(run['stage'])

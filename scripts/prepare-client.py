@@ -28,6 +28,15 @@ patch_once('if(t.reward&&!a.promotion&&', 'if(t.reward&&!localSecondJobId(a)&&')
 patch_once('function Au(a){return!!a.promotion}', 'function Au(a){return!!a.promotion||(Ie(a.job).rank??1)>=2}')
 patch_once('()=>{var he;Y&&Lw(-Y);for(const ce of Object.keys(t.talents))((he=It[ce])==null?void 0:he.job)===t.job&&delete t.talents[ce];delete t.spec,n(),Oh={reset:_},H.ui("ef_blessing",.3),Ja()}',
            'async()=>{try{await localResetSpecialization(t);n(),Oh={reset:_},H.ui("ef_blessing",.3),Ja()}catch(error){Re(P,Zs(error),[{label:d("Cerrar")}])}}')
+# Options › Loot: gear drop multiplier from /api/settings, pinned per run by /api/run (gm).
+patch_once('{id:"controls",label:"Controles"}]', '{id:"controls",label:"Controles"},{id:"loot",get label(){return localLootText("tab")}}]')
+patch_once('controls:["gamepad"]}', 'controls:["gamepad"],loot:[]}')
+patch_once('if(ki==="sound")a.innerHTML=', 'if(ki==="loot")localLootPanel(a);else if(ki==="sound")a.innerHTML=')
+patch_once('X.dropCap=p?y.cap??null:null,', 'X.dropCap=p?y.cap??null:null,X.gearMult=p&&Number(y.gm)>=1?Math.min(LOCAL_GEAR_MULT_MAX,Number(y.gm)):1,')
+patch_once('f*=1-Math.min(1,sy(g.id,g.rate,i)*n)', 'f*=1-Math.min(1,sy(g.id,g.rate,i)*n*(this.gearMult??1))')
+patch_once('drops:{cap:this.dropCap,', 'drops:{cap:this.dropCap,gm:this.gearMult??1,')
+patch_once('this.dropCap=e.drops.cap,', 'this.dropCap=e.drops.cap,this.gearMult=e.drops.gm??1,')
+source+='\n'+(ROOT/'scripts/loot-settings.js').read_text('utf8')
 source+='\n'+(ROOT/'scripts/second-jobs.js').read_text('utf8')
 prefix='async function et(a,e,t,s=!1){if(!Yc())throw new Error("host");'
 assert source.count(prefix)==1
