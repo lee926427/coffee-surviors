@@ -45,6 +45,12 @@ queue.update({'splash/geffen.jpg','splash/geffen-mask.svg'})
 if (OUT/'rules.json').exists():
     rules=json.loads((OUT/'rules.json').read_text('utf8'))
     queue.update('assets/stages/'+v['id']+'.jpg' for v in rules['story'])
+# Paths the client builds at runtime and the manifest never lists.
+queue.update({'assets/stages/endless.jpg','assets/stages/endless-tall.jpg'})
+# Run items in the potion/elixir/blessing slots load runitems/<id>.png.
+run_item=re.compile(r'\{id:"([a-z0-9_]+)",[^{}]*?slot:"(?:potion|elixir|blessing)"')
+for bundle in (OUT/'build').glob('*.js'):
+    queue.update('assets/runitems/'+i+'.png' for i in run_item.findall(bundle.read_text('utf8')))
 while queue:
     batch=sorted(queue-seen);queue=set()
     if not batch:break
