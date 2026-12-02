@@ -61,3 +61,4 @@
 - 2026-12-02：新增 `Move-Coffee.cmd`、`scripts/transfer-ui.py` 及 `tools/character-transfer/`，提供官網匯出書籤、本機檔案預覽與新帳號匯入；使用手冊為 `CHARACTER-TRANSFER.md`。
 - 2026-12-02：保存可玩基線與待驗收事項；依使用者指示暫停塔，開始二轉接通。矩陣是執行規範，尚未接入 CI。
 - 2026-12-02：接通原版 14 個二轉職業、專精、技能池與原子重置；保留遷移前資料。共同規範來源為本對話的 AGENTS.md，未修改共用規範，因此無安裝副本同步變更。
+- 2026-12-02：新增「選項 › 掉寶」裝備掉率滑桿（×1～×20，每格 0.5）與 `GET/POST /api/settings`（存於 `localro.services` 的 `settings`）。開局時伺服器把帳號倍率寫進 `runs.request.gm` 並隨 `cap` 回傳；客戶端在 `mysteryDrop` 乘上此倍率，續玩快照保存 `drops.gm`。一般怪每局上限為 `min(100, ceil(4 × mult × gm))`（`loot` 每種怪最多 100 件）；卡片、品質、Boss 每局件數不變。客戶端送來的 `gm` 一律忽略。驗收：隔離 compose 專案 17 項 HTTP 案例與 Chrome 實際操作設定分頁，均通過；實際打怪掉落未做長時間實測。
